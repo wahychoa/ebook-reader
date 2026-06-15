@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📚 电子书阅读器 - PDF / TXT / DOC</title>
+
+    <!-- PDF.js 库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js">
+    </script>
+    <!-- Mammoth.js 用于 DOC/DOCX -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js">
+    </script>
+
+    <style>
+        :root {
+            --bg: #f5f0e8;
+            --bg-secondary: #ede6d8;
+            --text: #2c2416;
+            --text-secondary: #5b4636;
+            --border: #d4c9b5;
+            --accent: #8b5e3c;
+            --accent-hover: #6b3f22;
+            --toolbar-bg: #faf7f2;
+            --shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
+            --card-bg: #fffdf8;
+            --highlight: #ffe7a8;
+            --highlight-active: #ffc840;
+            --button-bg: #fff;
+            --input-bg: #fff;
+            --overlay: rgba(0, 0, 0, 0.5);
+            --toast-bg: #3a3026;
+            --toast-text: #f0e8d8;
+            --progress-bg: #e0d8c8;
+            --scrollbar-thumb: #c4b898;
+            --scrollbar-track: transparent;
+            --code-bg: #f0e8d8;
+            --tag-bg: #e8dfcd;
+        }
+
+        [data-theme="dark"] {
+            --bg: #1a1a24;
+            --bg-secondary: #22222e;
+            --text: #d4d4dc;
+            --text-secondary: #a0a0b0;
+            --border: #333348;
+            --accent: #c89460;
+            --accent-hover: #e0a870;
+            --toolbar-bg: #1e1e2a;
+            --shadow: 0 2px 16px rgba(0, 0, 0, 0.3);
+            --card-bg: #22222e;
+            --highlight: #5a4a20;
+            --highlight-active: #8a6a20;
+            --button-bg: #2a2a38;
+            --input-bg: #2a2a38;
+            --overlay: rgba(0, 0, 0, 0.7);
+            --toast-bg: #d4d4dc;
+            --toast-text: #1a1a24;
+            --progress-bg: #333348;
+            --scrollbar-thumb: #444458;
+            --scrollbar-track: transparent;
+            --code-bg: #2a2a38;
+            --tag-bg: #2a2a38;
+        }
+
+        [data-theme="sepia"] {
+            --bg: #f4ecd8;
+            --bg-secondary: #ede3cc;
+            --text: #5b4636;
+            --text-secondary: #7a6048;
+            --border: #d4c4a8;
+            --accent: #8b5e3c;
+            --accent-hover: #6b3f22;
+            --toolbar-bg: #f7f1e2;
+            --shadow: 0 2px 16px rgba(0, 0, 0, 0.06);
+            --card-bg: #fdf8ef;
+            --button-bg: #fdf8ef;
+            --input-bg: #fdf8ef;
+            --progress-bg: #e0d4b8;
+            --code-bg: #ede3cc;
+            --tag-bg: #e8dcc4;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            overflow: hidden;
+            transition: background 0.4s ease, color 0.4s ease;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* ============ 滚动条 ============ */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--scrollbar-track);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--accent);
+        }
+
+        /* ============ 顶部工具栏 ============ */
+        .toolbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 100;
+            background: var(--toolbar-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 8px 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            box-shadow: var(--shadow);
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            min-height: 52px;
+        }
+        .toolbar.collapsed {
+            transform: translateY(-100%);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .toolbar-divider {
+            width: 1px;
+            height: 24px;
+            background: var(--border);
+            margin: 0 4px;
+            flex-shrink: 0;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 7px 13px;
+            border: 1px solid var(--border);
+            background: var(--button-bg);
+            color: var(--text);
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-family: inherit;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            outline: none;
+            position: relative;
+            letter-spacing: 0.01em;
+        }
+        .btn:hover {
+            background: var(--bg-secondary);
+            border-color: var(--accent);
+            color: var(--accent);
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+        .btn:active {
+            transform: scale(0.96);
+            transition: transform 0.1s ease;
+        }
+        .btn.active {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+            font-weight: 600;
+        }
+        .btn-icon {
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            border-radius: 50%;
+            font-size: 16px;
+        }
+        .btn-sm {
+            padding: 5px 9px;
+            font-size: 11px;
+            border-radius: 6px;
+        }
+
+        .file-name-display {
+            font-weight: 600;
+            font-size: 13px;
+            color: var(--text);
+            max-width: 200px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding: 0 4px;
+            letter-spacing: 0.02em;
+        }
+        .page-indicator {
+            font-size: 13px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+            font-family: 'SF Mono', 'Consolas', 'Monaco', monospace;
+            min-width: 80px;
+            text-align: center;
+        }
+
+        /* ============ 主内容区 ============ */
+        .main-container {
+            position: fixed;
+            top: 52px;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            transition: top 0.3s ease;
+        }
+        .toolbar.collapsed~.main-container {
+            top: 0;
+        }
+
+        /* ============ 上传区域（初始状态） ============ */
+        .upload-overlay {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            transition: all 0.4s ease;
+        }
+        .upload-overlay.hidden {
+            display: none;
+        }
+        .upload-card {
+            background: var(--card-bg);
+            border: 3px dashed var(--border);
+            border-radius: 24px;
+            padding: 60px 40px;
+            text-align: center;
+            max-width: 550px;
+            width: 100%;
+            cursor: pointer;
+            transition: all 0.35s ease;
+            box-shadow: var(--shadow);
+            position: relative;
+        }
+        .upload-card:hover {
+            border-color: var(--accent);
+            transform: translateY(-4px);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+            background: var(--bg-secondary);
+        }
+        .upload-card.drag-over {
+            border-color: var(--accent);
+            background: var(--highlight);
+            transform: scale(1.02);
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.15);
+            animation: pulse-border 1.2s ease-in-out infinite;
+        }
+        @keyframes pulse-border {
+            0%,
+            100% {
+                border-width: 3px;
+            }
+            50% {
+                border-width: 5px;
+            }
+        }
+        .upload-icon {
+            font-size: 72px;
+            margin-bottom: 20px;
+            display: block;
+            animation: float 3s ease-in-out infinite;
+        }
+        @keyframes float {
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+            50% {
+                transform: translateY(-14px);
+            }
+        }
+        .upload-title {
+            font-size: 22px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            letter-spacing: 0.03em;
+        }
+        .upload-subtitle {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+            line-height: 1.6;
+        }
+        .format-badges {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .format-badge {
+            padding: 8px 16px;
+            background: var(--tag-bg);
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+        }
+        .format-badge:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* ============ 阅读区域 ============ */
+        .reader-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+        .reader-container.hidden {
+            display: none;
+        }
+        .reader-content {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 30px 20px 60px;
+            display: flex;
+            justify-content: center;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+        }
+        .reader-inner {
+            max-width: 820px;
+            width: 100%;
+            line-height: 1.85;
+            letter-spacing: 0.02em;
+        }
+
+        /* PDF单页模式 */
+        .pdf-single-page {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100%;
+            padding: 10px;
+        }
+        .pdf-single-page canvas {
+            max-width: 100%;
+            height: auto;
+            border-radius: 6px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            transition: box-shadow 0.3s ease;
+        }
+
+        /* PDF滚动模式 */
+        .pdf-scroll-mode .pdf-page-canvas {
+            display: block;
+            margin: 0 auto 16px;
+            max-width: 100%;
+            height: auto;
+            border-radius: 6px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+            cursor: default;
+        }
+
+        /* TXT/DOC 文本样式 */
+        .text-content {
+            font-family: 'Georgia', 'Noto Serif SC', 'STSong', 'Songti SC', 'Times New Roman', serif;
+            font-size: 17px;
+            line-height: 1.9;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            padding: 20px 10px;
+            letter-spacing: 0.015em;
+        }
+        .text-content h1,
+        .text-content h2,
+        .text-content h3 {
+            margin-top: 1.2em;
+            margin-bottom: 0.5em;
+            line-height: 1.3;
+        }
+        .text-content p {
+            margin-bottom: 0.8em;
+            text-indent: 0;
+        }
+        .text-content pre {
+            background: var(--code-bg);
+            padding: 14px 18px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 14px;
+            line-height: 1.6;
+            margin: 12px 0;
+            border: 1px solid var(--border);
+        }
+        .text-content blockquote {
+            border-left: 4px solid var(--accent);
+            padding-left: 16px;
+            margin: 12px 0;
+            color: var(--text-secondary);
+            font-style: italic;
+        }
+        .text-content table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 12px 0;
+            font-size: 14px;
+        }
+        .text-content table td,
+        .text-content table th {
+            border: 1px solid var(--border);
+            padding: 8px 12px;
+        }
+        .text-content img {
+            max-width: 100%;
+            border-radius: 6px;
+        }
+
+        /* 搜索高亮 */
+        .search-highlight {
+            background: var(--highlight-active);
+            border-radius: 2px;
+            padding: 1px 2px;
+            transition: background 0.2s ease;
+        }
+        .search-highlight.current {
+            background: #ff9800;
+            color: #000;
+            border-radius: 3px;
+            box-shadow: 0 0 0 3px rgba(255, 152, 0, 0.3);
+        }
+
+        /* ============ 底部状态栏 ============ */
+        .status-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 100;
+            background: var(--toolbar-bg);
+            border-top: 1px solid var(--border);
+            padding: 6px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--text-secondary);
+            transition: all 0.3s ease;
+            min-height: 32px;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .status-bar.hidden-bar {
+            transform: translateY(100%);
+            opacity: 0;
+            pointer-events: none;
+        }
+        .progress-bar-wrap {
+            flex: 1;
+            max-width: 250px;
+            height: 4px;
+            background: var(--progress-bg);
+            border-radius: 2px;
+            cursor: pointer;
+            position: relative;
+        }
+        .progress-bar-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 2px;
+            transition: width 0.3s ease;
+        }
+
+        /* ============ 搜索面板 ============ */
+        .search-panel {
+            position: fixed;
+            top: 60px;
+            right: 20px;
+            z-index: 200;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 16px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s ease;
+            transform-origin: top right;
+        }
+        .search-panel.hidden {
+            transform: scale(0.9);
+            opacity: 0;
+            pointer-events: none;
+        }
+        .search-input {
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 13px;
+            font-family: inherit;
+            background: var(--input-bg);
+            color: var(--text);
+            width: 200px;
+            outline: none;
+            transition: border-color 0.2s ease;
+        }
+        .search-input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(139, 94, 60, 0.1);
+        }
+        .search-count {
+            font-size: 12px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+
+        /* ============ Toast提示 ============ */
+        .toast {
+            position: fixed;
+            bottom: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 300;
+            background: var(--toast-bg);
+            color: var(--toast-text);
+            padding: 10px 22px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 500;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            white-space: nowrap;
+            letter-spacing: 0.02em;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(-8px);
+        }
+
+        /* ============ 响应式 ============ */
+        @media (max-width: 768px) {
+            .toolbar {
+                padding: 6px 10px;
+                gap: 4px;
+                min-height: 44px;
+            }
+            .btn {
+                padding: 5px 9px;
+                font-size: 11px;
+                border-radius: 6px;
+            }
+            .btn-icon {
+                width: 28px;
+                height: 28px;
+                font-size: 14px;
+            }
+            .toolbar-divider {
+                height: 18px;
+                margin: 0 2px;
+            }
+            .file-name-display {
+                max-width: 100px;
+                font-size: 11px;
+            }
+            .page-indicator {
+                font-size: 11px;
+                min-width: 60px;
+            }
+            .main-container {
+                top: 44px;
+            }
+            .reader-content {
+                padding: 16px 8px 50px;
+            }
+            .text-content {
+                font-size: 15px;
+                line-height: 1.75;
+                padding: 10px 4px;
+            }
+            .upload-card {
+                padding: 30px 20px;
+                border-radius: 18px;
+            }
+            .upload-icon {
+                font-size: 48px;
+            }
+            .upload-title {
+                font-size: 18px;
+            }
+            .search-panel {
+                top: 50px;
+                right: 8px;
+                padding: 10px;
+                border-radius: 10px;
+                gap: 4px;
+            }
+            .search-input {
+                width: 130px;
+                font-size: 11px;
+                padding: 6px 10px;
+            }
+            .status-bar {
+                padding: 4px 10px;
+                font-size: 10px;
+                min-height: 26px;
+            }
+        }
+        @media (max-width: 400px) {
+            .btn {
+                padding: 4px 6px;
+                font-size: 10px;
+                gap: 2px;
+            }
+            .btn-icon {
+                width: 24px;
+                height: 24px;
+                font-size: 12px;
+            }
+            .file-name-display {
+                max-width: 70px;
+                font-size: 10px;
+            }
+            .format-badges {
+                gap: 4px;
+            }
+            .format-badge {
+                padding: 5px 10px;
+                font-size: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ==================== 顶部工具栏 ==================== -->
+    <div class="toolbar" id="toolbar">
+        <!-- 打开文件 -->
+        <button class="btn btn-sm" id="btnOpen" title="打开文件 (Ctrl+O)">
+            📂 打开
+        </button>
+        <input type="file" id="fileInput" accept=".pdf,.txt,.doc,.docx" style="display:none;">
+
+        <span class="toolbar-divider"></span>
+
+        <!-- 文件名 -->
+        <span class="file-name-display" id="fileNameDisplay" title="">📄 未打开文件</span>
+
+        <span class="toolbar-divider"></span>
+
+        <!-- PDF翻页 -->
+        <span class="toolbar-group" id="pdfNavGroup" style="display:none;">
+            <button class="btn btn-icon btn-sm" id="btnPrevPage" title="上一页 (←)">◀</button>
+            <span class="page-indicator" id="pageIndicator">1 / 1</span>
+            <button class="btn btn-icon btn-sm" id="btnNextPage" title="下一页 (→)">▶</button>
+            <button class="btn btn-sm" id="btnPdfMode" title="切换单页/滚动模式">📜 滚动</button>
+            <span class="toolbar-divider"></span>
+        </span>
+
+        <!-- 缩放 -->
+        <button class="btn btn-icon btn-sm" id="btnZoomOut" title="缩小 (Ctrl+-)">🔍−</button>
+        <span style="font-size:12px;min-width:36px;text-align:center;" id="zoomLevel">100%</span>
+        <button class="btn btn-icon btn-sm" id="btnZoomIn" title="放大 (Ctrl+=)">🔍+</button>
+
+        <span class="toolbar-divider"></span>
+
+        <!-- 主题 -->
+        <button class="btn btn-sm" id="btnTheme" title="切换主题">🌓 主题</button>
+
+        <!-- 搜索 -->
+        <button class="btn btn-icon btn-sm" id="btnSearch" title="搜索 (Ctrl+F)">🔍</button>
+
+        <!-- 更多 -->
+        <button class="btn btn-icon btn-sm" id="btnFullscreen" title="全屏 (F)">⛶</button>
+    </div>
+
+    <!-- ==================== 搜索面板 ==================== -->
+    <div class="search-panel hidden" id="searchPanel">
+        <input type="text" class="search-input" id="searchInput" placeholder="搜索文本...">
+        <span class="search-count" id="searchCount">0/0</span>
+        <button class="btn btn-sm" id="btnSearchPrev">▲</button>
+        <button class="btn btn-sm" id="btnSearchNext">▼</button>
+        <button class="btn btn-sm" id="btnSearchClose">✕</button>
+    </div>
+
+    <!-- ==================== 主内容区 ==================== -->
+    <div class="main-container" id="mainContainer">
+        <!-- 上传覆盖层 -->
+        <div class="upload-overlay" id="uploadOverlay">
+            <div class="upload-card" id="uploadCard">
+                <span class="upload-icon">📖</span>
+                <div class="upload-title">打开电子书</div>
+                <div class="upload-subtitle">
+                    点击此处选择文件，或直接将文件拖放到此区域
+                </div>
+                <div class="format-badges">
+                    <span class="format-badge">📕 PDF</span>
+                    <span class="format-badge">📝 TXT</span>
+                    <span class="format-badge">📘 DOC / DOCX</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 阅读器容器 -->
+        <div class="reader-container hidden" id="readerContainer">
+            <div class="reader-content" id="readerContent">
+                <div class="reader-inner" id="readerInner"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 底部状态栏 ==================== -->
+    <div class="status-bar" id="statusBar">
+        <span id="statusFileInfo">未加载文件</span>
+        <div class="progress-bar-wrap" id="progressBarWrap" title="阅读进度">
+            <div class="progress-bar-fill" id="progressBarFill" style="width:0%;"></div>
+        </div>
+        <span id="statusPercent">0%</span>
+    </div>
+
+    <!-- ==================== Toast ==================== -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        (function() {
+            // ============ DOM引用 ============
+            const $ = (sel) => document.querySelector(sel);
+            const $$ = (sel) => document.querySelectorAll(sel);
+
+            const toolbar = $('#toolbar');
+            const fileInput = $('#fileInput');
+            const btnOpen = $('#btnOpen');
+            const fileNameDisplay = $('#fileNameDisplay');
+            const pdfNavGroup = $('#pdfNavGroup');
+            const btnPrevPage = $('#btnPrevPage');
+            const btnNextPage = $('#btnNextPage');
+            const pageIndicator = $('#pageIndicator');
+            const btnPdfMode = $('#btnPdfMode');
+            const btnZoomOut = $('#btnZoomOut');
+            const btnZoomIn = $('#btnZoomIn');
+            const zoomLevel = $('#zoomLevel');
+            const btnTheme = $('#btnTheme');
+            const btnSearch = $('#btnSearch');
+            const btnFullscreen = $('#btnFullscreen');
+            const searchPanel = $('#searchPanel');
+            const searchInput = $('#searchInput');
+            const searchCount = $('#searchCount');
+            const btnSearchPrev = $('#btnSearchPrev');
+            const btnSearchNext = $('#btnSearchNext');
+            const btnSearchClose = $('#btnSearchClose');
+            const uploadOverlay = $('#uploadOverlay');
+            const uploadCard = $('#uploadCard');
+            const readerContainer = $('#readerContainer');
+            const readerContent = $('#readerContent');
+            const readerInner = $('#readerInner');
+            const statusBar = $('#statusBar');
+            const statusFileInfo = $('#statusFileInfo');
+            const progressBarWrap = $('#progressBarWrap');
+            const progressBarFill = $('#progressBarFill');
+            const statusPercent = $('#statusPercent');
+            const toast = $('#toast');
+            const mainContainer = $('#mainContainer');
+
+            // ============ 状态 ============
+            let currentFileType = null; // 'pdf' | 'txt' | 'doc'
+            let currentFileName = '';
+            let pdfDoc = null;
+            let pdfCurrentPage = 1;
+            let pdfTotalPages = 0;
+            let pdfScale = 1.0;
+            let pdfMode = 'single'; // 'single' | 'scroll'
+            let pdfRenderedCanvases = []; // 滚动模式下的canvas引用
+            let textContentCache = ''; // TXT/DOC的文本内容缓存
+            let textHtmlCache = ''; // DOC转换后的HTML
+            let zoomPercent = 100;
+            let themeIndex = 0;
+            const themes = ['light', 'sepia', 'dark'];
+            let searchMatches = [];
+            let searchCurrentIndex = -1;
+            let searchDirty = false;
+            let toolbarVisible = true;
+            let hideToolbarTimeout = null;
+            let lastScrollTop = 0;
+            let isUserScrolling = false;
+
+            // ============ 初始化PDF.js Worker ============
+            if (typeof pdfjsLib !== 'undefined') {
+                pdfjsLib.GlobalWorkerOptions.workerSrc =
+                    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            }
+
+            // ============ Toast ============
+            let toastTimer = null;
+
+            function showToast(msg, duration = 2000) {
+                if (toastTimer) clearTimeout(toastTimer);
+                toast.textContent = msg;
+                toast.classList.add('show');
+                toastTimer = setTimeout(() => {
+                    toast.classList.remove('show');
+                    toastTimer = null;
+                }, duration);
+            }
+
+            // ============ 主题 ============
+            function applyTheme(theme) {
+                document.documentElement.setAttribute('data-theme', theme);
+                localStorage.setItem('ebook-reader-theme', theme);
+            }
+
+            function cycleTheme() {
+                themeIndex = (themeIndex + 1) % themes.length;
+                applyTheme(themes[themeIndex]);
+                const names = { 'light': '亮色', 'sepia': '暖黄', 'dark': '暗色' };
+                showToast(`主题：${names[themes[themeIndex]]}`);
+            }
+
+            // 加载保存的主题
+            const savedTheme = localStorage.getItem('ebook-reader-theme');
+            if (savedTheme && themes.includes(savedTheme)) {
+                themeIndex = themes.indexOf(savedTheme);
+                applyTheme(savedTheme);
+            } else {
+                applyTheme('light');
+            }
+
+            // ============ 文件处理 ============
+            function openFileDialog() {
+                fileInput.click();
+            }
+
+            function handleFile(file) {
+                if (!file) return;
+                currentFileName = file.name;
+                const ext = file.name.split('.').pop().toLowerCase();
+
+                // 重置状态
+                resetReader();
+                fileNameDisplay.textContent = '📄 ' + file.name;
+                fileNameDisplay.title = file.name;
+
+                if (ext === 'pdf') {
+                    currentFileType = 'pdf';
+                    loadPDF(file);
+                } else if (ext === 'txt') {
+                    currentFileType = 'txt';
+                    loadTXT(file);
+                } else if (ext === 'doc' || ext === 'docx') {
+                    currentFileType = 'doc';
+                    loadDOC(file);
+                } else {
+                    showToast('❌ 不支持的文件格式：.' + ext);
+                    return;
+                }
+
+                // 显示阅读器，隐藏上传区
+                uploadOverlay.classList.add('hidden');
+                readerContainer.classList.remove('hidden');
+                statusFileInfo.textContent = file.name;
+                updateStatusBar();
+            }
+
+            function resetReader() {
+                // 清理PDF
+                if (pdfDoc) {
+                    pdfDoc.destroy().catch(() => {});
+                    pdfDoc = null;
+                }
+                pdfCurrentPage = 1;
+                pdfTotalPages = 0;
+                pdfScale = 1.0;
+                pdfRenderedCanvases = [];
+                textContentCache = '';
+                textHtmlCache = '';
+                searchMatches = [];
+                searchCurrentIndex = -1;
+                searchDirty = true;
+                clearSearchHighlights();
+                readerInner.innerHTML = '';
+                readerContent.scrollTop = 0;
+                pdfNavGroup.style.display = 'none';
+                zoomPercent = 100;
+                zoomLevel.textContent = '100%';
+                progressBarFill.style.width = '0%';
+                statusPercent.textContent = '0%';
+                searchPanel.classList.add('hidden');
+                searchInput.value = '';
+                searchCount.textContent = '0/0';
+                currentFileType = null;
+                currentFileName = '';
+                fileNameDisplay.textContent = '📄 未打开文件';
+                fileNameDisplay.title = '';
+                statusFileInfo.textContent = '未加载文件';
+            }
+
+            // ============ PDF加载与渲染 ============
+            async function loadPDF(file) {
+                try {
+                    showToast('⏳ 正在加载PDF...');
+                    const arrayBuffer = await file.arrayBuffer();
+                    const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+                    pdfDoc = await loadingTask.promise;
+                    pdfTotalPages = pdfDoc.numPages;
+                    pdfCurrentPage = 1;
+                    pdfScale = 1.0;
+                    pdfMode = 'single';
+                    btnPdfMode.textContent = '📜 滚动';
+                    pdfNavGroup.style.display = 'flex';
+                    pageIndicator.textContent = `1 / ${pdfTotalPages}`;
+                    updateStatusBar();
+                    await renderPDFSinglePage();
+                    showToast(`✅ PDF已加载，共 ${pdfTotalPages} 页`);
+                    // 尝试恢复进度
+                    const savedProgress = getSavedProgress(file.name);
+                    if (savedProgress && savedProgress.type === 'pdf' && savedProgress.page <= pdfTotalPages) {
+                        pdfCurrentPage = savedProgress.page;
+                        await renderPDFSinglePage();
+                        pageIndicator.textContent = `${pdfCurrentPage} / ${pdfTotalPages}`;
+                        updateStatusBar();
+                    }
+                } catch (err) {
+                    console.error('PDF加载失败:', err);
+                    showToast('❌ PDF加载失败，文件可能已损坏或加密');
+                    resetReader();
+                    uploadOverlay.classList.remove('hidden');
+                    readerContainer.classList.add('hidden');
+                }
+            }
+
+            async function renderPDFSinglePage() {
+                if (!pdfDoc || pdfMode !== 'single') return;
+                readerInner.innerHTML = '';
+                const page = await pdfDoc.getPage(pdfCurrentPage);
+                const containerWidth = readerContent.clientWidth - 40;
+                const viewport = page.getViewport({ scale: 1 });
+                const scale = Math.min((containerWidth / viewport.width) * pdfScale, 2.5);
+                const scaledViewport = page.getViewport({ scale });
+
+                const canvas = document.createElement('canvas');
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = scaledViewport.width * dpr;
+                canvas.height = scaledViewport.height * dpr;
+                canvas.style.width = scaledViewport.width + 'px';
+                canvas.style.height = scaledViewport.height + 'px';
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'pdf-single-page';
+                wrapper.appendChild(canvas);
+                readerInner.appendChild(wrapper);
+
+                await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise;
+                pageIndicator.textContent = `${pdfCurrentPage} / ${pdfTotalPages}`;
+                updateStatusBar();
+                saveProgress();
+            }
+
+            async function renderPDFScrollMode() {
+                if (!pdfDoc || pdfMode !== 'scroll') return;
+                readerInner.innerHTML = '';
+                pdfRenderedCanvases = [];
+                const containerWidth = readerContent.clientWidth - 40;
+                readerInner.classList.add('pdf-scroll-mode');
+
+                // 使用Intersection Observer进行懒渲染
+                const fragment = document.createDocumentFragment();
+                const placeholderCanvases = [];
+
+                for (let i = 1; i <= pdfTotalPages; i++) {
+                    const page = await pdfDoc.getPage(i);
+                    const viewport = page.getViewport({ scale: 1 });
+                    const scale = Math.min((containerWidth / viewport.width) * pdfScale, 2.5);
+                    const scaledViewport = page.getViewport({ scale });
+
+                    const canvas = document.createElement('canvas');
+                    canvas.className = 'pdf-page-canvas';
+                    canvas.dataset.pageNum = i;
+                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                    canvas.width = scaledViewport.width * dpr;
+                    canvas.height = scaledViewport.height * dpr;
+                    canvas.style.width = scaledViewport.width + 'px';
+                    canvas.style.height = scaledViewport.height + 'px';
+                    canvas.style.aspectRatio = `${scaledViewport.width} / ${scaledViewport.height}`;
+
+                    // 先设置占位背景
+                    canvas.style.background = 'var(--bg-secondary)';
+                    canvas.style.minHeight = '200px';
+
+                    placeholderCanvases.push({ canvas, page, scaledViewport, dpr });
+                    fragment.appendChild(canvas);
+                }
+
+                readerInner.appendChild(fragment);
+
+                // 使用requestIdleCallback或setTimeout分批渲染
+                const renderBatch = async (startIdx, batchSize = 3) => {
+                    const endIdx = Math.min(startIdx + batchSize, placeholderCanvases.length);
+                    for (let i = startIdx; i < endIdx; i++) {
+                        const { canvas, page, scaledViewport, dpr } = placeholderCanvases[i];
+                        const ctx = canvas.getContext('2d');
+                        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                        try {
+                            await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise;
+                            canvas.style.background = 'transparent';
+                            canvas.style.minHeight = 'auto';
+                            pdfRenderedCanvases.push(canvas);
+                        } catch (e) {
+                            console.warn(`渲染第${i+1}页失败:`, e);
+                        }
+                    }
+                    if (endIdx < placeholderCanvases.length) {
+                        requestAnimationFrame(() => renderBatch(endIdx, batchSize));
+                    }
+                };
+
+                requestAnimationFrame(() => renderBatch(0, 4));
+                updateStatusBar();
+            }
+
+            async function goToPage(pageNum) {
+                if (!pdfDoc) return;
+                pageNum = Math.max(1, Math.min(pageNum, pdfTotalPages));
+                if (pageNum === pdfCurrentPage && pdfMode === 'single') return;
+                pdfCurrentPage = pageNum;
+                if (pdfMode === 'single') {
+                    await renderPDFSinglePage();
+                    readerContent.scrollTop = 0;
+                } else {
+                    // 滚动模式：滚动到对应页面
+                    const targetCanvas = readerInner.querySelector(`canvas[data-page-num="${pageNum}"]`);
+                    if (targetCanvas) {
+                        targetCanvas.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                    pdfCurrentPage = pageNum;
+                    pageIndicator.textContent = `${pdfCurrentPage} / ${pdfTotalPages}`;
+                    updateStatusBar();
+                }
+                saveProgress();
+            }
+
+            function togglePDFMode() {
+                if (!pdfDoc) return;
+                pdfMode = (pdfMode === 'single') ? 'scroll' : 'single';
+                btnPdfMode.textContent = (pdfMode === 'scroll') ? '📄 单页' : '📜 滚动';
+                if (pdfMode === 'single') {
+                    readerInner.classList.remove('pdf-scroll-mode');
+                    pdfRenderedCanvases = [];
+                    renderPDFSinglePage();
+                    readerContent.scrollTop = 0;
+                } else {
+                    readerInner.classList.add('pdf-scroll-mode');
+                    renderPDFScrollMode().then(() => {
+                        // 滚动到当前页
+                        const targetCanvas = readerInner.querySelector(
+                            `canvas[data-page-num="${pdfCurrentPage}"]`);
+                        if (targetCanvas) {
+                            targetCanvas.scrollIntoView({ block: 'start' });
+                        }
+                    });
+                }
+                updateStatusBar();
+            }
+
+            // ============ TXT加载 ============
+            function loadTXT(file) {
+                showToast('⏳ 正在读取文本文件...');
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    textContentCache = e.target.result;
+                    textHtmlCache = '';
+                    displayTextContent(textContentCache);
+                    showToast('✅ 文本文件已加载');
+                    pdfNavGroup.style.display = 'none';
+                    updateStatusBar();
+                    // 恢复进度
+                    const savedProgress = getSavedProgress(file.name);
+                    if (savedProgress && savedProgress.type === 'txt') {
+                        requestAnimationFrame(() => {
+                            readerContent.scrollTop = savedProgress.scrollTop || 0;
+                            updateStatusBar();
+                        });
+                    }
+                };
+                reader.onerror = function() {
+                    showToast('❌ 读取文件失败，请检查文件编码');
+                };
+                reader.readAsText(file, 'UTF-8');
+            }
+
+            function displayTextContent(text) {
+                readerInner.innerHTML = '';
+                const div = document.createElement('div');
+                div.className = 'text-content';
+                // 转义HTML但保留换行
+                const escaped = escapeHTML(text);
+                const withParagraphs = escaped
+                    .split(/\n\n+/)
+                    .map(p => p.trim() ? `<p>${p.replace(/\n/g, '<br>')}</p>` : '')
+                    .join('');
+                div.innerHTML = withParagraphs || `<p>${escaped.replace(/\n/g, '<br>')}</p>`;
+                readerInner.appendChild(div);
+                readerContent.scrollTop = 0;
+            }
+
+            function escapeHTML(str) {
+                const div = document.createElement('div');
+                div.textContent = str;
+                return div.innerHTML;
+            }
+
+            // ============ DOC/DOCX加载 ============
+            function loadDOC(file) {
+                showToast('⏳ 正在解析Word文档...');
+                const reader = new FileReader();
+                reader.onload = async function(e) {
+                    try {
+                        const arrayBuffer = e.target.result;
+                        const result = await mammoth.convertToHtml({ arrayBuffer: arrayBuffer });
+                        textHtmlCache = result.value;
+                        textContentCache = extractTextFromHTML(result.value);
+                        displayDOCContent(result.value);
+                        if (result.messages && result.messages.length > 0) {
+                            console.warn('Mammoth转换警告:', result.messages);
+                        }
+                        showToast('✅ Word文档已加载');
+                        pdfNavGroup.style.display = 'none';
+                        updateStatusBar();
+                        const savedProgress = getSavedProgress(file.name);
+                        if (savedProgress && savedProgress.type === 'doc') {
+                            requestAnimationFrame(() => {
+                                readerContent.scrollTop = savedProgress.scrollTop || 0;
+                                updateStatusBar();
+                            });
+                        }
+                    } catch (err) {
+                        console.error('DOC解析失败:', err);
+                        // 尝试作为纯文本读取
+                        try {
+                            const text = await file.text();
+                            textContentCache = text;
+                            textHtmlCache = '';
+                            displayTextContent(text);
+                            showToast('⚠️ 无法解析格式，已显示纯文本内容');
+                            pdfNavGroup.style.display = 'none';
+                            updateStatusBar();
+                        } catch (err2) {
+                            showToast('❌ 无法读取此文档，请尝试转换为PDF或TXT格式');
+                            resetReader();
+                            uploadOverlay.classList.remove('hidden');
+                            readerContainer.classList.add('hidden');
+                        }
+                    }
+                };
+                reader.onerror = function() {
+                    showToast('❌ 读取文件失败');
+                };
+                reader.readAsArrayBuffer(file);
+            }
+
+            function displayDOCContent(html) {
+                readerInner.innerHTML = '';
+                const div = document.createElement('div');
+                div.className = 'text-content';
+                div.innerHTML = html;
+                readerInner.appendChild(div);
+                readerContent.scrollTop = 0;
+            }
+
+            function extractTextFromHTML(html) {
+                const temp = document.createElement('div');
+                temp.innerHTML = html;
+                return temp.textContent || '';
+            }
+
+            // ============ 缩放 ============
+            function zoomIn() {
+                if (zoomPercent >= 250) return;
+                zoomPercent = Math.min(250, zoomPercent + 10);
+                applyZoom();
+            }
+
+            function zoomOut() {
+                if (zoomPercent <= 40) return;
+                zoomPercent = Math.max(40, zoomPercent - 10);
+                applyZoom();
+            }
+
+            function applyZoom() {
+                zoomLevel.textContent = zoomPercent + '%';
+                if (currentFileType === 'pdf' && pdfDoc) {
+                    pdfScale = zoomPercent / 100;
+                    if (pdfMode === 'single') {
+                        renderPDFSinglePage();
+                    } else {
+                        renderPDFScrollMode();
+                    }
+                } else if (currentFileType === 'txt' || currentFileType === 'doc') {
+                    const textContent = readerInner.querySelector('.text-content');
+                    if (textContent) {
+                        textContent.style.fontSize = Math.round(17 * (zoomPercent / 100)) + 'px';
+                    }
+                }
+                localStorage.setItem('ebook-reader-zoom', zoomPercent);
+            }
+
+            // 恢复缩放
+            const savedZoom = localStorage.getItem('ebook-reader-zoom');
+            if (savedZoom) {
+                zoomPercent = parseInt(savedZoom) || 100;
+                zoomLevel.textContent = zoomPercent + '%';
+                if (zoomPercent !== 100) {
+                    pdfScale = zoomPercent / 100;
+                }
+            }
+
+            // ============ 搜索 ============
+            function toggleSearchPanel() {
+                const isHidden = searchPanel.classList.contains('hidden');
+                if (isHidden) {
+                    searchPanel.classList.remove('hidden');
+                    searchInput.focus();
+                    searchInput.select();
+                } else {
+                    searchPanel.classList.add('hidden');
+                    clearSearchHighlights();
+                    searchMatches = [];
+                    searchCurrentIndex = -1;
+                    searchDirty = true;
+                    searchCount.textContent = '0/0';
+                }
+            }
+
+            function performSearch() {
+                const query = searchInput.value.trim();
+                clearSearchHighlights();
+                searchMatches = [];
+                searchCurrentIndex = -1;
+                searchDirty = false;
+
+                if (!query) {
+                    searchCount.textContent = '0/0';
+                    return;
+                }
+
+                let searchScope;
+                if (currentFileType === 'pdf' && pdfMode === 'scroll') {
+                    searchScope = readerInner;
+                } else if (currentFileType === 'pdf' && pdfMode === 'single') {
+                    // 单页PDF：搜索当前页的文本层
+                    searchScope = readerInner;
+                } else {
+                    searchScope = readerInner;
+                }
+
+                // 获取所有文本节点
+                const textNodes = [];
+                const walker = document.createTreeWalker(
+                    searchScope,
+                    NodeFilter.SHOW_TEXT,
+                    null,
+                    false
+                );
+                let node;
+                while ((node = walker.nextNode())) {
+                    if (node.parentElement.closest('canvas')) continue;
+                    if (node.textContent.trim()) {
+                        textNodes.push(node);
+                    }
+                }
+
+                // 在文本节点中搜索
+                const regex = new RegExp(escapeRegex(query), 'gi');
+                textNodes.forEach(textNode => {
+                    const text = textNode.textContent;
+                    let match;
+                    regex.lastIndex = 0;
+                    while ((match = regex.exec(text)) !== null) {
+                        searchMatches.push({
+                            node: textNode,
+                            startIndex: match.index,
+                            endIndex: match.index + query.length,
+                            matchText: match[0],
+                        });
+                    }
+                });
+
+                searchCount.textContent = searchMatches.length > 0 ? `0/${searchMatches.length}` : '0/0';
+                if (searchMatches.length > 0) {
+                    goToSearchMatch(0);
+                }
+            }
+
+            function goToSearchMatch(index) {
+                if (searchMatches.length === 0) return;
+                searchCurrentIndex = ((index % searchMatches.length) + searchMatches.length) % searchMatches.length;
+                highlightSearchMatches();
+                const match = searchMatches[searchCurrentIndex];
+                if (match) {
+                    // 滚动到匹配位置
+                    const range = document.createRange();
+                    range.setStart(match.node, match.startIndex);
+                    range.setEnd(match.node, match.endIndex);
+                    const rect = range.getBoundingClientRect();
+                    const readerRect = readerContent.getBoundingClientRect();
+                    const scrollOffset = rect.top - readerRect.top + readerContent.scrollTop - readerRect.height / 3;
+                    readerContent.scrollTo({ top: scrollOffset, behavior: 'smooth' });
+                }
+                searchCount.textContent = `${searchCurrentIndex + 1}/${searchMatches.length}`;
+            }
+
+            function highlightSearchMatches() {
+                clearSearchHighlights();
+                searchMatches.forEach((match, idx) => {
+                    try {
+                        const range = document.createRange();
+                        range.setStart(match.node, match.startIndex);
+                        range.setEnd(match.node, match.endIndex);
+                        const span = document.createElement('span');
+                        span.className = 'search-highlight' + (idx === searchCurrentIndex ? ' current' : '');
+                        range.surroundContents(span);
+                    } catch (e) {
+                        // 跨节点匹配可能失败，使用替代方案
+                    }
+                });
+            }
+
+            function clearSearchHighlights() {
+                const highlights = readerInner.querySelectorAll('.search-highlight');
+                highlights.forEach(span => {
+                    const parent = span.parentNode;
+                    if (parent) {
+                        parent.replaceChild(document.createTextNode(span.textContent), span);
+                        parent.normalize();
+                    }
+                });
+                // 合并相邻文本节点
+                readerInner.normalize();
+            }
+
+            function escapeRegex(str) {
+                return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            }
+
+            // ============ 进度与状态 ============
+            function updateStatusBar() {
+                if (currentFileType === 'pdf' && pdfDoc) {
+                    const progress = pdfTotalPages > 0 ? (pdfCurrentPage / pdfTotalPages) * 100 : 0;
+                    progressBarFill.style.width = progress + '%';
+                    statusPercent.textContent = Math.round(progress) + '%';
+                    statusFileInfo.textContent = currentFileName;
+                    pageIndicator.textContent = `${pdfCurrentPage} / ${pdfTotalPages}`;
+                } else if ((currentFileType === 'txt' || currentFileType === 'doc') && readerContent.scrollHeight > 0) {
+                    const scrollTop = readerContent.scrollTop;
+                    const scrollHeight = readerContent.scrollHeight;
+                    const clientHeight = readerContent.clientHeight;
+                    const maxScroll = scrollHeight - clientHeight;
+                    const progress = maxScroll > 0 ? (scrollTop / maxScroll) * 100 : 0;
+                    progressBarFill.style.width = Math.min(100, progress) + '%';
+                    statusPercent.textContent = Math.round(Math.min(100, progress)) + '%';
+                    statusFileInfo.textContent = currentFileName;
+                } else {
+                    progressBarFill.style.width = '0%';
+                    statusPercent.textContent = '0%';
+                }
+                saveProgress();
+            }
+
+            function saveProgress() {
+                if (!currentFileName || !currentFileType) return;
+                const progressData = {
+                    type: currentFileType,
+                    fileName: currentFileName,
+                    timestamp: Date.now(),
+                };
+                if (currentFileType === 'pdf' && pdfDoc) {
+                    progressData.page = pdfCurrentPage;
+                    progressData.totalPages = pdfTotalPages;
+                } else if (currentFileType === 'txt' || currentFileType === 'doc') {
+                    progressData.scrollTop = readerContent.scrollTop;
+                }
+                try {
+                    const allProgress = JSON.parse(localStorage.getItem('ebook-reader-progress') || '{}');
+                    allProgress[currentFileName] = progressData;
+                    // 限制存储数量
+                    const keys = Object.keys(allProgress);
+                    if (keys.length > 30) {
+                        const oldestKey = keys.reduce((a, b) =>
+                            allProgress[a].timestamp < allProgress[b].timestamp ? a : b
+                        );
+                        delete allProgress[oldestKey];
+                    }
+                    localStorage.setItem('ebook-reader-progress', JSON.stringify(allProgress));
+                } catch (e) {
+                    // localStorage可能已满
+                }
+            }
+
+            function getSavedProgress(fileName) {
+                try {
+                    const allProgress = JSON.parse(localStorage.getItem('ebook-reader-progress') || '{}');
+                    return allProgress[fileName] || null;
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            // ============ 滚动监听 ============
+            readerContent.addEventListener('scroll', () => {
+                if (currentFileType === 'txt' || currentFileType === 'doc') {
+                    updateStatusBar();
+                }
+                if (currentFileType === 'pdf' && pdfMode === 'scroll') {
+                    // 检测当前可见的页面
+                    const canvases = readerInner.querySelectorAll('canvas[data-page-num]');
+                    let closestPage = pdfCurrentPage;
+                    let minDistance = Infinity;
+                    const readerMid = readerContent.scrollTop + readerContent.clientHeight / 3;
+                    canvases.forEach(canvas => {
+                        const canvasTop = canvas.offsetTop;
+                        const distance = Math.abs(canvasTop - readerMid);
+                        if (distance < minDistance) {
+                            minDistance = distance;
+                            closestPage = parseInt(canvas.dataset.pageNum);
+                        }
+                    });
+                    if (closestPage !== pdfCurrentPage) {
+                        pdfCurrentPage = closestPage;
+                        pageIndicator.textContent = `${pdfCurrentPage} / ${pdfTotalPages}`;
+                        updateStatusBar();
+                    }
+                }
+                // 滚动时显示/隐藏工具栏
+                const currentScrollTop = readerContent.scrollTop;
+                if (currentScrollTop < lastScrollTop - 30 && !toolbarVisible) {
+                    showToolbar();
+                }
+                lastScrollTop = currentScrollTop;
+            }, { passive: true });
+
+            // 点击阅读区域切换工具栏
+            readerContent.addEventListener('click', (e) => {
+                if (e.target.closest('canvas') || e.target.closest('.text-content') || e.target ===
+                    readerContent || e.target === readerInner) {
+                    if (toolbarVisible && hideToolbarTimeout === null) {
+                        // 双击切换
+                        if (e.detail === 2) {
+                            hideToolbar();
+                        }
+                    } else if (!toolbarVisible) {
+                        showToolbar();
+                    }
+                }
+            });
+
+            function hideToolbar() {
+                toolbar.classList.add('collapsed');
+                statusBar.classList.add('hidden-bar');
+                toolbarVisible = false;
+                if (hideToolbarTimeout) clearTimeout(hideToolbarTimeout);
+                hideToolbarTimeout = null;
+                mainContainer.style.top = '0';
+                readerContent.style.paddingBottom = '20px';
+            }
+
+            function showToolbar() {
+                toolbar.classList.remove('collapsed');
+                statusBar.classList.remove('hidden-bar');
+                toolbarVisible = true;
+                mainContainer.style.top = '';
+                readerContent.style.paddingBottom = '';
+                resetAutoHideTimer();
+            }
+
+            function resetAutoHideTimer() {
+                if (hideToolbarTimeout) clearTimeout(hideToolbarTimeout);
+                hideToolbarTimeout = setTimeout(() => {
+                    if (toolbarVisible && currentFileType) {
+                        hideToolbar();
+                    }
+                }, 5000);
+            }
+
+            // ============ 事件绑定 ============
+            btnOpen.addEventListener('click', openFileDialog);
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    handleFile(e.target.files[0]);
+                }
+                fileInput.value = '';
+            });
+
+            btnPrevPage.addEventListener('click', () => goToPage(pdfCurrentPage - 1));
+            btnNextPage.addEventListener('click', () => goToPage(pdfCurrentPage + 1));
+            btnPdfMode.addEventListener('click', togglePDFMode);
+            btnZoomIn.addEventListener('click', zoomIn);
+            btnZoomOut.addEventListener('click', zoomOut);
+            btnTheme.addEventListener('click', cycleTheme);
+            btnSearch.addEventListener('click', toggleSearchPanel);
+            btnFullscreen.addEventListener('click', () => {
+                if (document.fullscreenElement) {
+                    document.exitFullscreen();
+                } else {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                }
+            });
+            btnSearchClose.addEventListener('click', () => {
+                searchPanel.classList.add('hidden');
+                clearSearchHighlights();
+                searchMatches = [];
+                searchCurrentIndex = -1;
+                searchDirty = true;
+                searchCount.textContent = '0/0';
+                searchInput.value = '';
+            });
+            btnSearchNext.addEventListener('click', () => {
+                if (searchDirty) performSearch();
+                goToSearchMatch(searchCurrentIndex + 1);
+            });
+            btnSearchPrev.addEventListener('click', () => {
+                if (searchDirty) performSearch();
+                goToSearchMatch(searchCurrentIndex - 1);
+            });
+            searchInput.addEventListener('input', () => {
+                searchDirty = true;
+            });
+            searchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (searchDirty) performSearch();
+                    if (e.shiftKey) {
+                        goToSearchMatch(searchCurrentIndex - 1);
+                    } else {
+                        goToSearchMatch(searchCurrentIndex + 1);
+                    }
+                }
+                if (e.key === 'Escape') {
+                    btnSearchClose.click();
+                }
+            });
+
+            // 拖放支持
+            uploadCard.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uploadCard.classList.add('drag-over');
+            });
+            uploadCard.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uploadCard.classList.remove('drag-over');
+            });
+            uploadCard.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uploadCard.classList.remove('drag-over');
+                if (e.dataTransfer.files.length > 0) {
+                    handleFile(e.dataTransfer.files[0]);
+                }
+            });
+            uploadCard.addEventListener('click', (e) => {
+                if (e.target === uploadCard || e.target.closest('.upload-card')) {
+                    openFileDialog();
+                }
+            });
+
+            // 全局拖放（阅读器也支持拖放新文件）
+            document.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                if (!currentFileType) {
+                    uploadCard.classList.add('drag-over');
+                }
+            });
+            document.addEventListener('dragleave', (e) => {
+                if (e.target === document.documentElement || e.target === document.body) {
+                    uploadCard.classList.remove('drag-over');
+                }
+            });
+            document.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadCard.classList.remove('drag-over');
+                if (e.dataTransfer.files.length > 0) {
+                    handleFile(e.dataTransfer.files[0]);
+                }
+            });
+
+            // 进度条点击
+            progressBarWrap.addEventListener('click', (e) => {
+                if (!currentFileType) return;
+                const rect = progressBarWrap.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                if (currentFileType === 'pdf' && pdfDoc) {
+                    const targetPage = Math.round(ratio * pdfTotalPages);
+                    goToPage(Math.max(1, targetPage));
+                } else if (currentFileType === 'txt' || currentFileType === 'doc') {
+                    const maxScroll = readerContent.scrollHeight - readerContent.clientHeight;
+                    readerContent.scrollTop = ratio * maxScroll;
+                    updateStatusBar();
+                }
+            });
+
+            // ============ 键盘快捷键 ============
+            document.addEventListener('keydown', (e) => {
+                // 在搜索框中时不处理快捷键（除了Escape）
+                if (document.activeElement === searchInput) {
+                    if (e.key === 'Escape') {
+                        btnSearchClose.click();
+                        readerContent.focus();
+                    }
+                    return;
+                }
+
+                const ctrl = e.ctrlKey || e.metaKey;
+                const key = e.key.toLowerCase();
+
+                if (ctrl && key === 'o') {
+                    e.preventDefault();
+                    openFileDialog();
+                } else if (ctrl && key === 'f') {
+                    e.preventDefault();
+                    toggleSearchPanel();
+                } else if (ctrl && key === '=') {
+                    e.preventDefault();
+                    zoomIn();
+                } else if (ctrl && key === '-') {
+                    e.preventDefault();
+                    zoomOut();
+                } else if (ctrl && key === '0') {
+                    e.preventDefault();
+                    zoomPercent = 100;
+                    applyZoom();
+                } else if (key === 'arrowleft') {
+                    if (currentFileType === 'pdf') goToPage(pdfCurrentPage - 1);
+                } else if (key === 'arrowright') {
+                    if (currentFileType === 'pdf') goToPage(pdfCurrentPage + 1);
+                } else if (key === 'f' && !ctrl) {
+                    if (document.fullscreenElement) {
+                        document.exitFullscreen();
+                    } else {
+                        document.documentElement.requestFullscreen().catch(() => {});
+                    }
+                } else if (key === 'escape') {
+                    if (!searchPanel.classList.contains('hidden')) {
+                        btnSearchClose.click();
+                    } else if (document.fullscreenElement) {
+                        document.exitFullscreen();
+                    } else if (!toolbarVisible) {
+                        showToolbar();
+                    }
+                } else if (key === 't' && !ctrl) {
+                    cycleTheme();
+                } else if (key === 'home') {
+                    if (currentFileType === 'pdf') goToPage(1);
+                    else readerContent.scrollTop = 0;
+                } else if (key === 'end') {
+                    if (currentFileType === 'pdf') goToPage(pdfTotalPages);
+                    else readerContent.scrollTop = readerContent.scrollHeight;
+                }
+            });
+
+            // ============ 窗口大小调整 ============
+            let resizeDebounce = null;
+            window.addEventListener('resize', () => {
+                if (resizeDebounce) clearTimeout(resizeDebounce);
+                resizeDebounce = setTimeout(() => {
+                    if (currentFileType === 'pdf' && pdfDoc) {
+                        if (pdfMode === 'single') {
+                            renderPDFSinglePage();
+                        } else {
+                            renderPDFScrollMode();
+                        }
+                    }
+                    updateStatusBar();
+                }, 300);
+            });
+
+            // ============ 初始化 ============
+            function init() {
+                uploadOverlay.classList.remove('hidden');
+                readerContainer.classList.add('hidden');
+                pdfNavGroup.style.display = 'none';
+                searchPanel.classList.add('hidden');
+                statusFileInfo.textContent = '未加载文件';
+                progressBarFill.style.width = '0%';
+                statusPercent.textContent = '0%';
+                readerContent.scrollTop = 0;
+                showToolbar();
+                resetAutoHideTimer();
+                console.log('📚 电子书阅读器已就绪');
+                console.log('  支持格式：PDF / TXT / DOC / DOCX');
+                console.log('  快捷键：Ctrl+O 打开 | Ctrl+F 搜索 | ←→ 翻页 | Ctrl+± 缩放 | F 全屏 | T 切换主题');
+            }
+
+            init();
+
+            // ============ 服务工作者注册（PWA可选） ============
+            // 如果需要离线缓存PDF.js等资源，可取消注释：
+            // if ('serviceWorker' in navigator) {
+            //   navigator.serviceWorker.register('/sw.js').catch(() => {});
+            // }
+        })();
+    </script>
+</body>
+</html>
